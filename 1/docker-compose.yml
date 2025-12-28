@@ -1,0 +1,100 @@
+version: "3.8"
+
+services:
+  #for node
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+    container_name: app-service
+
+    #environments:
+    env_file:
+      - .env
+
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - APP_PORT=${APP_PORT:-3000}
+
+    restart: unless-stopped
+
+    #health
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "--fail",
+          "--silent",
+          "--max-time",
+          "3",
+          "http://localhost:${APP_PORT:-3000}/",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+
+    networks:
+      - app-network
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  nginx:
+    image: nginx:stable-alpine
+    container_name: nginx-proxy
+
+    ports:
+      - "${NGINX_HOST_PORT:-80}:80"
+
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx-logs:/var/log/nginx
+
+    depends_on:
+      app:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    #health
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost/",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+        reservations:
+          cpus: "0.1"
+          memory: 64M
+
+    networks:
+      - app-network
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  app-network:
+    driver: bridge
